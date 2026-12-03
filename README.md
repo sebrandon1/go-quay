@@ -157,6 +157,12 @@ Each API links to the corresponding [Quay.io Swagger documentation](https://docs
 
 Optional: `--quay-url` / `QUAY_URL` for a self-hosted registry. Output format: `--output` / `-O` (`json`, `yaml`, `table`). See [CLI Reference](docs/cli-reference.md).
 
+## Cryptography
+
+- **TLS key exchange**: All outbound TLS uses Go's defaults, which offer the post-quantum hybrid key exchanges `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` (CNSA 2.0 ML-KEM-1024), and advertise the ML-DSA signature algorithms. Don't set `TLSClientConfig` (or `CurvePreferences` without an ML-KEM group), and never set `GODEBUG=tlsmlkem=0`. `lib/pqc_test.go` fails if either happens.
+- **No application-level asymmetric crypto**: Authentication is a bearer token; payloads are JSON. There is no RSA/ECDSA/JWT signing in this repo to migrate.
+- **Server-side gap**: Quay.io's edge currently negotiates classical `X25519` for `/api/v1`. The client upgrades to an ML-KEM hybrid automatically once Quay offers one; nothing in this repo needs to change.
+
 ## Development
 
 ```bash
