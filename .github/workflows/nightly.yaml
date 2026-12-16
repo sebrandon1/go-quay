@@ -25,11 +25,8 @@ jobs:
     - name: Download dependencies
       run: go mod download
 
-    - name: Build binary
-      run: go build -o bin/go-quay .
-
-    - name: Run integration tests script
-      run: ./scripts/integration-test.sh
+    - name: Run integration tests
+      run: make integration-test
       env:
         QUAY_TOKEN: ${{ secrets.QUAY_TOKEN }}
         QUAY_ORG: ${{ secrets.QUAY_ORG }}
