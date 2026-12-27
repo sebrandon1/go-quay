@@ -7,11 +7,13 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testPrintFieldValue = "sample"
 const testLatestTagName = "latest"
 const testHeaderCount = "COUNT"
+const testHTTPTimeoutFlag = "--timeout"
 
 func writeResponse(t *testing.T, w http.ResponseWriter, body []byte) {
 	t.Helper()
@@ -223,6 +225,43 @@ func TestGetClient(t *testing.T) {
 	}
 	if client.Version != "v9.9.9" {
 		t.Errorf("Version = %q, want v9.9.9", client.Version)
+	}
+}
+
+func TestGetClientTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want time.Duration
+	}{
+		{"default", nil, 30 * time.Second},
+		{"longer", []string{testHTTPTimeoutFlag, "2m"}, 2 * time.Minute},
+		{"unlimited", []string{testHTTPTimeoutFlag, "0"}, 0},
+		{"dry run", []string{"--dry-run", testHTTPTimeoutFlag, "45s"}, 45 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetRootFlags(t)
+			if err := rootCmd.ParseFlags(tc.args); err != nil {
+				t.Fatal(err)
+			}
+			client, err := getClient()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if client.HTTPClient.Timeout != tc.want {
+				t.Errorf("timeout = %s, want %s", client.HTTPClient.Timeout, tc.want)
+			}
+		})
+	}
+}
+
+func TestRejectNegativeTimeout(t *testing.T) {
+	resetRootFlags(t)
+	if err := rootCmd.ParseFlags([]string{testHTTPTimeoutFlag, "-1s"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := persistentPreRunE(rootCmd, nil); err == nil || !strings.Contains(err.Error(), testHTTPTimeoutFlag) {
+		t.Fatalf("expected negative timeout error, got %v", err)
 	}
 }
 

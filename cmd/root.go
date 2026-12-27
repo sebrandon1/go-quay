@@ -11,11 +11,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const defaultHTTPTimeout = 30 * time.Second
+
 var (
 	quayURL         string
 	tokenFile       string
 	dryRun          bool
 	verbose         bool
+	httpTimeout     time.Duration
 	maxRetries      int
 	retryBackoff    = 500 * time.Millisecond
 	retryMaxBackoff = 5 * time.Second
@@ -71,6 +74,9 @@ func persistentPreRunE(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	quayURL = resolveFlag(flagChanged(cmd, "quay-url"), quayURL, os.Getenv("QUAY_URL"), appCfg.QuayURL, lib.DefaultQuayURL)
+	if httpTimeout < 0 {
+		return fmt.Errorf("--timeout must be zero or greater")
+	}
 	if maxRetries < 0 {
 		return fmt.Errorf("--max-retries must be zero or greater")
 	}
@@ -182,6 +188,7 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&dryRun, "dry-run", false, "Show API requests without sending them")
 	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "O", "json", "Output format: json, yaml, table, or csv (csv is report-only)")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Log HTTP requests and responses to stderr")
+	rootCmd.PersistentFlags().DurationVar(&httpTimeout, "timeout", defaultHTTPTimeout, "Timeout per HTTP request (0 disables the timeout)")
 	rootCmd.PersistentFlags().IntVar(&maxRetries, "max-retries", 0, "Maximum retries after the initial request; POST requests retry only on 429 (0 disables retries)")
 	rootCmd.PersistentFlags().DurationVar(&retryBackoff, "retry-backoff", 500*time.Millisecond, "Initial delay between retry attempts")
 	rootCmd.PersistentFlags().DurationVar(&retryMaxBackoff, "retry-max-backoff", 5*time.Second, "Maximum delay between retry attempts")
