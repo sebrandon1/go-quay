@@ -23,6 +23,7 @@ var (
 	repoStarred     bool
 	repoPopularity  bool
 	repoTable       bool
+	repoNextPage    string
 	repoPage        int
 	repoLimit       int
 )
@@ -149,7 +150,15 @@ Use --table with --popularity for an enriched dashboard sorted by pull count:
 			return fmt.Errorf("creating client: %w", err)
 		}
 
-		repos, err := client.ListRepositories(cmd.Context(), namespace, repoPublic, repoStarred, repoPopularity, repoPage, repoLimit)
+		var repos *lib.RepositoryList
+		if cmd.Flags().Changed("page") || cmd.Flags().Changed("limit") {
+			if repoPage < 1 || repoLimit < 1 {
+				return fmt.Errorf("--page and --limit must be positive")
+			}
+			repos, err = client.ListRepositories(cmd.Context(), namespace, repoPublic, repoStarred, repoPopularity, repoPage, repoLimit)
+		} else {
+			repos, err = client.ListRepositoriesPage(cmd.Context(), namespace, repoPublic, repoStarred, repoPopularity, repoNextPage)
+		}
 		if err != nil {
 			return fmt.Errorf("listing repositories: %w", err)
 		}
@@ -291,8 +300,11 @@ func init() {
 	repoListCmd.Flags().BoolVar(&repoStarred, "starred", false, "Only starred repositories")
 	repoListCmd.Flags().BoolVar(&repoPopularity, "popularity", false, "Include pull popularity scores")
 	repoListCmd.Flags().BoolVar(&repoTable, "table", false, "Display results as a formatted table with tag details")
-	repoListCmd.Flags().IntVar(&repoPage, "page", 1, "Page number")
-	repoListCmd.Flags().IntVar(&repoLimit, "limit", 10, "Maximum results per page")
+	repoListCmd.Flags().StringVar(&repoNextPage, "next-page", "", "Cursor from the previous repository response")
+	repoListCmd.Flags().IntVar(&repoPage, "page", 1, "Client-side page number")
+	repoListCmd.Flags().IntVar(&repoLimit, "limit", 10, "Results per client-side page")
+	repoListCmd.MarkFlagsMutuallyExclusive("next-page", "page")
+	repoListCmd.MarkFlagsMutuallyExclusive("next-page", "limit")
 
 	// Change-visibility command specific flags
 	repoChangeVisibilityCmd.Flags().StringVarP(&repoVisibility, "visibility", "v", "", "New visibility (private/public)")

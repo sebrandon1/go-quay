@@ -53,7 +53,8 @@ Retries apply to HTTP 429 responses for every method. HTTP 5xx responses and ret
 
 Precedence: flags > environment variables > config file > built-in defaults.
 
-List commands expose the pagination parameters supported by their Quay endpoint: repository and tag lists accept `--page` / `--limit`, repository search accepts `--page`, and build and trigger-build lists accept `--limit`. Log list commands use the API's `--next-page` cursor. Unset pagination flags preserve the endpoint's default behavior.
+Repository and log lists use Quay's `--next-page` cursor. [Repository lists](#list-repositories) also support client-side `--page` and `--limit`. Tag lists accept `--page` and `--limit`, repository search accepts `--page`, and build and trigger-build lists accept `--limit`. Unset pagination flags preserve the endpoint's default behavior.
+
 `--dry-run` blocks all Quay API requests and reports the method and URL; request bodies are omitted. Commands return a dry-run error because no API response is available. Read-only commands show their GET request without returning data. Local config commands are not affected.
 
 ## Compare tags
@@ -459,6 +460,9 @@ go-quay get logs repo-logs \
 ```
 
 ### Rank repositories by pull traffic
+
+Both `list pull-traffic` and `report consumers` follow repository cursors for up to 20 Quay pages before ranking repositories.
+
 ```bash
 # Last 30 days, every repository, ranked (table by default)
 go-quay list pull-traffic -n NAMESPACE -t YOUR_TOKEN
@@ -586,10 +590,16 @@ go-quay delete repository \
 ```
 
 ### List repositories
+
+By default, `list repository` and `get repository list` return one Quay page. To continue, pass the `next_page` value from the JSON output to `--next-page` with the same filters. Stop when `next_page` is absent.
+
 ```bash
 go-quay list repository \
   --namespace myorg \
   --token YOUR_TOKEN
+
+# Continue from the previous JSON response
+go-quay list repository -n myorg --next-page "$NEXT_PAGE" --token YOUR_TOKEN
 
 # With filters
 go-quay list repository \
@@ -602,6 +612,10 @@ go-quay list repository \
   --table \
   --token YOUR_TOKEN
 ```
+
+Setting `--page` or `--limit` selects a client-side slice. Both must be positive. The default page is 1 when only `--limit` is set, and the default limit is 10 when only `--page` is set. For example, `--page 2 --limit 5` returns repositories 6 through 10 in API order. The client walks from the start on each call, so use cursors for sequential reads.
+
+A slice can end inside a Quay page. Its JSON reports `has_additional: true` when more results are available and omits `next_page`. Increase `--page` to continue. Neither numeric flag can be combined with `--next-page`.
 
 `--popularity` is a boolean: it includes pull-count scores. Combine with `--table` to sort by that score. There is no `--popularity stars` mode; use `--starred` to filter starred repositories.
 

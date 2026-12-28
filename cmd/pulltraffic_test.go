@@ -416,12 +416,12 @@ func TestListPullTrafficRepositoriesPages(t *testing.T) {
 	requests := 0
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		requests++
-		page := r.URL.Query().Get("page")
 		list := lib.RepositoryList{}
-		if page == "1" {
+		switch r.URL.Query().Get("next_page") {
+		case "":
 			list.Repositories = []lib.OrganizationRepository{{Name: testPullTrafficAlpha}}
-			list.HasAdditional = true
-		} else {
+			list.NextPage = testRepoCursor
+		case testRepoCursor:
 			list.Repositories = []lib.OrganizationRepository{{Name: testPullTrafficBeta}}
 		}
 		writeJSON(t, w, list)
@@ -437,6 +437,24 @@ func TestListPullTrafficRepositoriesPages(t *testing.T) {
 	}
 	if requests != 2 {
 		t.Errorf("requests = %d, want 2 pages", requests)
+	}
+}
+
+func TestListPullTrafficRepositoriesPageCap(t *testing.T) {
+	requests := 0
+	client := newPullTrafficTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if requests > pullTrafficMaxRepoPages {
+			t.Error("exceeded repository page cap")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		name := fmt.Sprintf("repo-%d", requests)
+		writeJSON(t, w, lib.RepositoryList{Repositories: []lib.OrganizationRepository{{Name: name}}, NextPage: name})
+	})
+	names, err := listPullTrafficRepositories(context.Background(), client, testNamespace)
+	if err != nil || len(names) != pullTrafficMaxRepoPages {
+		t.Fatalf("got %d repositories, err = %v", len(names), err)
 	}
 }
 

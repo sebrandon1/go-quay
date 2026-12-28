@@ -75,9 +75,11 @@ func TestCollectReportConsumersMergesRepositories(t *testing.T) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == pullTrafficRepositoryPath:
-			writeJSON(t, w, lib.RepositoryList{Repositories: []lib.OrganizationRepository{
-				{Name: testPullTrafficAlpha}, {Name: testPullTrafficBeta},
-			}})
+			if r.URL.Query().Get("next_page") == "" {
+				writeJSON(t, w, lib.RepositoryList{Repositories: []lib.OrganizationRepository{{Name: testPullTrafficAlpha}}, NextPage: testRepoCursor})
+			} else {
+				writeJSON(t, w, lib.RepositoryList{Repositories: []lib.OrganizationRepository{{Name: testPullTrafficBeta}}})
+			}
 		case strings.HasSuffix(r.URL.Path, "/aggregatelogs"):
 			writeJSON(t, w, lib.AggregatedLogs{Aggregated: []lib.AggregatedLogEntry{{Kind: pullTrafficKindPull, Count: 5}}})
 		case strings.Contains(r.URL.Path, "/"+testPullTrafficAlpha+"/logs"):
