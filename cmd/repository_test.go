@@ -29,7 +29,7 @@ const (
 	testOrgName           = "testorg"
 )
 
-// resetRepositoryFlags resets all repository-related flags to their zero values
+// resetRepositoryFlags restores repository-related flags after a test
 // so that Cobra's persistent flag state does not leak between tests.
 func resetRepositoryFlags(t *testing.T) {
 	t.Helper()
@@ -38,7 +38,9 @@ func resetRepositoryFlags(t *testing.T) {
 		repository = ""
 		token = ""
 		quayURL = ""
-		repoVisibility = ""
+		repoCreateVisibility = repoVisibilityPrivate
+		repoUpdateVisibility = ""
+		repoChangeVisibility = ""
 		repoDescription = ""
 		confirmDeletion = false
 		repoPublic = false
@@ -308,6 +310,58 @@ func TestRepoInfoMissingRepositoryFlag(t *testing.T) {
 	if !strings.Contains(err.Error(), "repository") {
 		t.Errorf("expected error about repository flag, got: %v", err)
 	}
+}
+
+func TestRepositoryVisibility(t *testing.T) {
+	const (
+		repositoryPath   = "/repository"
+		visibility       = "visibility"
+		publicVisibility = "public"
+	)
+	resetRepositoryFlags(t)
+	runCommandDomainCases(t, []commandDomainCase{
+		{
+			name:        "create defaults to private",
+			executeArgs: []string{cmdCreate, cmdRepository, "-n", testNamespace, "-r", testRepository},
+			request: commandRequestExpectation{
+				method: testHTTPPost, path: repositoryPath,
+				body: map[string]string{"namespace": testNamespace, "repository": testRepository, visibility: testPrivateVisibility},
+			},
+			response: "{}", setup: resetRepositoryFlags,
+		},
+		{
+			name:        "create honors explicit public visibility",
+			executeArgs: []string{cmdCreate, cmdRepository, "-n", testNamespace, "-r", testRepository, testVisibilityFlag, publicVisibility},
+			request: commandRequestExpectation{
+				method: testHTTPPost, path: repositoryPath,
+				body: map[string]string{"namespace": testNamespace, "repository": testRepository, visibility: publicVisibility},
+			},
+			response: "{}", setup: resetRepositoryFlags,
+		},
+		{
+			name:        "update leaves visibility unchanged",
+			executeArgs: []string{cmdUpdate, cmdRepository, "-n", testNamespace, "-r", testRepository, testDescriptionFlag, "updated"},
+			request: commandRequestExpectation{
+				method: testHTTPPut, path: "/repository/testns/testrepo",
+				body: map[string]string{testFlagDescription: "updated"},
+			},
+			response: "{}", setup: resetRepositoryFlags,
+		},
+		{
+			name:        "update visibility sends the supplied value",
+			executeArgs: []string{cmdUpdate, visibility, "-n", testNamespace, "-r", testRepository, testVisibilityFlag, publicVisibility},
+			request: commandRequestExpectation{
+				method: testHTTPPost, path: "/repository/testns/testrepo/changevisibility",
+				body: map[string]string{visibility: publicVisibility},
+			},
+			setup: resetRepositoryFlags,
+		},
+	})
+	runExecuteValidationCases(t, []executeValidationCase{{
+		name: "update visibility requires a value",
+		args: []string{cmdUpdate, visibility, "-n", testNamespace, "-r", testRepository},
+		want: []string{testRequiredFlagError, visibility},
+	}})
 }
 
 func TestRepoCreateCmd(t *testing.T) {

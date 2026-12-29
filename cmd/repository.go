@@ -16,7 +16,10 @@ import (
 const repositoryTagFetchConcurrency = 5
 
 var (
-	repoVisibility  string
+	repoCreateVisibility string
+	repoUpdateVisibility string
+	repoChangeVisibility string
+
 	repoDescription string
 	confirmDeletion bool
 	repoPublic      bool
@@ -72,7 +75,7 @@ var repoCreateCmd = &cobra.Command{
 			return fmt.Errorf("creating client: %w", err)
 		}
 
-		repo, err := client.CreateRepository(cmd.Context(), namespace, repository, repoVisibility, repoDescription)
+		repo, err := client.CreateRepository(cmd.Context(), namespace, repository, repoCreateVisibility, repoDescription)
 		if err != nil {
 			return fmt.Errorf("creating repository: %w", err)
 		}
@@ -93,7 +96,7 @@ var repoUpdateCmd = &cobra.Command{
 			return fmt.Errorf("creating client: %w", err)
 		}
 
-		repo, err := client.UpdateRepository(cmd.Context(), namespace, repository, repoDescription, repoVisibility)
+		repo, err := client.UpdateRepository(cmd.Context(), namespace, repository, repoDescription, repoUpdateVisibility)
 		if err != nil {
 			return fmt.Errorf("updating repository: %w", err)
 		}
@@ -242,12 +245,12 @@ var repoChangeVisibilityCmd = &cobra.Command{
 			return fmt.Errorf("creating client: %w", err)
 		}
 
-		err = client.ChangeRepositoryVisibility(cmd.Context(), namespace, repository, repoVisibility)
+		err = client.ChangeRepositoryVisibility(cmd.Context(), namespace, repository, repoChangeVisibility)
 		if err != nil {
 			return fmt.Errorf("changing repository visibility: %w", err)
 		}
 
-		fmt.Fprintf(os.Stderr, "Successfully changed visibility of %s/%s to %s\n", namespace, repository, repoVisibility)
+		fmt.Fprintf(os.Stderr, "Successfully changed visibility of %s/%s to %s\n", namespace, repository, repoChangeVisibility)
 		return nil
 	},
 }
@@ -274,12 +277,12 @@ func init() {
 	}
 
 	// Create command specific flags
-	repoCreateCmd.Flags().StringVarP(&repoVisibility, "visibility", "v", repoVisibilityPrivate, "Repository visibility (private/public)")
+	repoCreateCmd.Flags().StringVarP(&repoCreateVisibility, "visibility", "v", repoVisibilityPrivate, "Repository visibility (private/public)")
 	repoCreateCmd.Flags().BoolVar(&verbose, "verbose", false, "Log HTTP requests and responses to stderr")
 	repoCreateCmd.Flags().StringVarP(&repoDescription, "description", "d", "", "Repository description")
 
 	// Update command specific flags
-	repoUpdateCmd.Flags().StringVarP(&repoVisibility, "visibility", "v", "", "Repository visibility (private/public)")
+	repoUpdateCmd.Flags().StringVarP(&repoUpdateVisibility, "visibility", "v", "", "Repository visibility (private/public)")
 	repoUpdateCmd.Flags().BoolVar(&verbose, "verbose", false, "Log HTTP requests and responses to stderr")
 	repoUpdateCmd.Flags().StringVarP(&repoDescription, "description", "d", "", "Repository description")
 
@@ -295,7 +298,7 @@ func init() {
 	repoListCmd.Flags().IntVar(&repoLimit, "limit", 10, "Maximum results per page")
 
 	// Change-visibility command specific flags
-	repoChangeVisibilityCmd.Flags().StringVarP(&repoVisibility, "visibility", "v", "", "New visibility (private/public)")
+	repoChangeVisibilityCmd.Flags().StringVarP(&repoChangeVisibility, "visibility", "v", "", "New visibility (private/public)")
 	repoChangeVisibilityCmd.Flags().BoolVar(&verbose, "verbose", false, "Log HTTP requests and responses to stderr")
 	_ = repoChangeVisibilityCmd.MarkFlagRequired("visibility")
 }
