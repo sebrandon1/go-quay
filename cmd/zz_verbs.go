@@ -218,6 +218,7 @@ func registerVerbCommands() {
 
 	addVerbs(listCmd, false,
 		verbSpec{use: cmdRepository, src: repoListCmd},
+		verbSpec{use: cmdTag, src: tagListCmd, exampleArgs: exampleRepoFlags},
 		verbSpec{use: "org-members", src: orgMembersCmd},
 		verbSpec{use: "org-repositories", src: orgRepositoriesCmd},
 		verbSpec{use: "org-collaborators", src: collaboratorsCmd},
