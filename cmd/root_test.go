@@ -28,6 +28,7 @@ func resetRootFlags(t *testing.T) {
 	origCfg := appCfg
 	origFormat := outputFormat
 	origVerbose := verbose
+	origHTTPTimeout := httpTimeout
 	origMaxRetries := maxRetries
 	origRetryBackoff := retryBackoff
 	origRetryMaxBackoff := retryMaxBackoff
@@ -44,6 +45,7 @@ func resetRootFlags(t *testing.T) {
 		clearSilenceUsage(rootCmd)
 		outputFormat = origFormat
 		verbose = origVerbose
+		httpTimeout = origHTTPTimeout
 		maxRetries = origMaxRetries
 		retryBackoff = origRetryBackoff
 		retryMaxBackoff = origRetryMaxBackoff
@@ -89,6 +91,7 @@ func resetRetryFlags(t *testing.T) {
 	retryBackoff = 500 * time.Millisecond
 	retryMaxBackoff = 5 * time.Second
 	for name, value := range map[string]string{
+		"timeout":           defaultHTTPTimeout.String(),
 		"max-retries":       "0",
 		"retry-backoff":     "500ms",
 		"retry-max-backoff": "5s",

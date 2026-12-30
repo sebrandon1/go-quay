@@ -31,6 +31,7 @@ func getClient() (*lib.Client, error) {
 		return nil, fmt.Errorf("unexpected nil client")
 	}
 	client.Version = rootCmd.Version
+	client.HTTPClient.Timeout = httpTimeout
 	if dryRun {
 		client.HTTPClient.Transport = dryRunTransport{}
 		client.Retry = nil

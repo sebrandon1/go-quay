@@ -43,6 +43,7 @@ Every command inherits these flags:
 | `--output` / `-O` | — | `json` (default), `yaml`, or `table`; `list pull-traffic` defaults to `table` |
 | `--dry-run` | — | Show API requests without sending them |
 | `--verbose` / `-v` | — | Log HTTP method, URL, status, duration, and attempt to stderr; credentials and request/response bodies are not logged |
+| `--timeout` | — | Time limit per HTTP request, including reading the response body (default `30s`). Use `--timeout 2m` for slow exports or `--timeout 0` to disable the client timeout. |
 | `--max-retries` | — | Retry failed requests this many times after the initial attempt; POST requests retry only on 429 (default `0`, disabled) |
 | `--retry-backoff` | — | Initial delay between retry attempts (default `500ms`) |
 | `--retry-max-backoff` | — | Maximum delay between retry attempts (default `5s`) |
