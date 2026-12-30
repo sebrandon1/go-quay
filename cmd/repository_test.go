@@ -15,6 +15,11 @@ import (
 )
 
 const (
+	testRepoCursorParam   = "next-page"
+	testRepoCursorFlag    = "--" + testRepoCursorParam
+	testRepoPageFlag      = "--page"
+	testRepoLimitFlag     = "--limit"
+	testRepoCursor        = "cursor+/="
 	testQuayURLFlag       = "--quay-url"
 	testUnreachableURL    = "http://127.0.0.1:1"
 	testTokenFlag         = "--token"
@@ -47,8 +52,13 @@ func resetRepositoryFlags(t *testing.T) {
 		repoStarred = false
 		repoPopularity = false
 		repoTable = false
-		repoPage = 0
-		repoLimit = 0
+		repoNextPage = ""
+		repoPage = 1
+		repoLimit = 10
+		for _, name := range []string{testSearchPageParam, testLimitParam, testRepoCursorParam} {
+			repoListCmd.Flags().Lookup(name).Changed = false
+			subcommand(listCmd, cmdRepository).Flags().Lookup(name).Changed = false
+		}
 
 		rootCmd.SetArgs([]string{})
 	})
@@ -125,8 +135,8 @@ func TestRepoListCmd(t *testing.T) {
 		if q.Get("namespace") != testNamespace {
 			t.Errorf("expected namespace=%s, got %s", testNamespace, q.Get("namespace"))
 		}
-		if q.Get("page") != "2" || q.Get("limit") != "5" {
-			t.Errorf("expected page=2 and limit=5, got page=%s limit=%s", q.Get("page"), q.Get("limit"))
+		if q.Has(testSearchPageParam) || q.Has(testLimitParam) {
+			t.Errorf("unexpected numeric pagination on the wire: %v", q)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -140,7 +150,7 @@ func TestRepoListCmd(t *testing.T) {
 
 	rootCmd.SetArgs([]string{
 		cmdGet, testTokenFlag, testTokenValue, testQuayURLFlag, server.URL,
-		cmdRepository, subcmdList, "-n", testNamespace, "--page", "2", "--limit", "5",
+		cmdRepository, subcmdList, "-n", testNamespace, testRepoPageFlag, "2", testRepoLimitFlag, "1",
 	})
 	err := rootCmd.Execute()
 
@@ -157,11 +167,31 @@ func TestRepoListCmd(t *testing.T) {
 	}
 	output := buf.String()
 
-	if !strings.Contains(output, `"name": "repo1"`) {
-		t.Errorf("expected repo1 in output, got: %s", output)
+	if strings.Contains(output, `"name": "repo1"`) {
+		t.Errorf("unexpected repo1 in output, got: %s", output)
 	}
 	if !strings.Contains(output, `"name": "repo2"`) {
 		t.Errorf("expected repo2 in output, got: %s", output)
+	}
+}
+
+func TestRepoListRejectsInvalidPagination(t *testing.T) {
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{
+		{[]string{testRepoCursorFlag, testRepoCursor, testRepoPageFlag, "1"}, testRepoCursorParam},
+		{[]string{testRepoCursorFlag, testRepoCursor, testRepoLimitFlag, "10"}, testRepoCursorParam},
+		{[]string{testRepoPageFlag, "0"}, "must be positive"},
+	} {
+		t.Run(strings.Join(tc.flags, " "), func(t *testing.T) {
+			resetRepositoryFlags(t)
+			args := []string{cmdList, cmdRepository, "-n", testNamespace, testTokenFlag, testTokenValue, testQuayURLFlag, testUnreachableURL}
+			_, err := executeCapturingAll(t, append(args, tc.flags...))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 
@@ -470,6 +500,9 @@ func TestVerbRepoListCmd(t *testing.T) {
 		if !strings.HasSuffix(r.URL.Path, "/repository") {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
+		if got := r.URL.Query().Get("next_page"); got != testRepoCursor {
+			t.Errorf("next_page = %q", got)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		writeResponse(t, w, []byte(`{"repositories": [{"name": "repo1", "namespace": "`+testNamespace+`"}]}`))
@@ -482,7 +515,7 @@ func TestVerbRepoListCmd(t *testing.T) {
 
 	rootCmd.SetArgs([]string{
 		cmdList, testTokenFlag, testTokenValue, testQuayURLFlag, server.URL,
-		cmdRepository, "-n", testNamespace,
+		cmdRepository, "-n", testNamespace, testRepoCursorFlag, testRepoCursor,
 	})
 	err := rootCmd.Execute()
 

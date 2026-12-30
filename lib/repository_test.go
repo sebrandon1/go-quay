@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
 const (
-	testRepoPath = "/api/v1/repository/testorg/testrepo"
-	testTagPath  = "/api/v1/repository/testorg/testrepo/tag/"
+	testRepoLastCursor = "last"
+	testRepoCursor     = "cursor+/="
+	testRepoPath       = "/api/v1/repository/testorg/testrepo"
+	testTagPath        = "/api/v1/repository/testorg/testrepo/tag/"
 )
 
 func TestCreateRepository(t *testing.T) {
@@ -384,36 +387,97 @@ func TestRepositoryHTTPErrors(t *testing.T) {
 	}
 }
 
-func TestListAllRepositories(t *testing.T) {
-	page := 0
+func repositoryCursorClient(t *testing.T) *Client {
+	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		page++
-		hasMore := page < 3
-		repos := RepositoryList{
-			Repositories: []OrganizationRepository{
-				{Name: fmt.Sprintf("repo-%d", page)},
-			},
-			HasAdditional: hasMore,
+		q := r.URL.Query()
+		if q.Has("page") || q.Has("limit") || q.Get("namespace") != testNamespace ||
+			q.Get("public") != testQueryValueTrue || q.Get("starred") != testQueryValueTrue || q.Get("popularity") != testQueryValueTrue {
+			t.Errorf("unexpected query: %v", q)
 		}
-		data := mustMarshal(t, repos)
+		var list RepositoryList
+		switch q.Get("next_page") {
+		case "":
+			if q.Has("next_page") {
+				t.Error("first request should omit next_page")
+			}
+			list.Repositories = []OrganizationRepository{{Name: "a"}, {Name: "b"}, {Name: "c"}}
+			list.NextPage = testRepoCursor
+		case testRepoCursor:
+			list.Repositories = []OrganizationRepository{{Name: "d"}, {Name: "e"}}
+			list.NextPage = testRepoLastCursor
+		case testRepoLastCursor:
+			list.Repositories = []OrganizationRepository{{Name: "f"}}
+		default:
+			t.Errorf("unexpected cursor: %v", q)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write(data)
+		w.Write(mustMarshal(t, list))
 	}))
-	defer server.Close()
-
+	t.Cleanup(server.Close)
 	client, err := NewClientWithURL(testTokenValue, server.URL+"/api/v1")
 	if err != nil {
-		t.Fatalf("Failed to create client: %v", err)
+		t.Fatal(err)
 	}
+	return client
+}
 
-	repos, err := client.ListAllRepositories(context.Background(), testNamespace, true, false, false)
+func TestListAllRepositories(t *testing.T) {
+	client := repositoryCursorClient(t)
+	repos, err := client.ListAllRepositories(context.Background(), testNamespace, true, true, true)
 	if err != nil {
-		t.Fatalf("ListAllRepositories returned error: %v", err)
+		t.Fatal(err)
 	}
+	var names string
+	for _, repo := range repos {
+		names += repo.Name
+	}
+	if names != "abcdef" {
+		t.Errorf("repositories = %q, want abcdef", names)
+	}
+}
 
-	if len(repos) != 3 {
-		t.Errorf("Expected 3 repos across 3 pages, got %d", len(repos))
+func TestListRepositoriesPagination(t *testing.T) {
+	client := repositoryCursorClient(t)
+	for _, tc := range []struct {
+		page, limit int
+		names       string
+		more        bool
+		cursor      string
+	}{
+		{0, 0, "abc", true, testRepoCursor},
+		{2, 0, "de", true, testRepoLastCursor},
+		{3, 0, "f", false, ""},
+		{4, 0, "", false, ""},
+		{1, 2, "ab", true, ""},
+		{1, 3, "abc", true, ""},
+		{2, 2, "cd", true, ""},
+		{3, 2, "ef", false, ""},
+		{2, 4, "ef", false, ""},
+		{3, 4, "", false, ""},
+	} {
+		list, err := client.ListRepositories(context.Background(), testNamespace, true, true, true, tc.page, tc.limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names string
+		for _, repo := range list.Repositories {
+			names += repo.Name
+		}
+		if names != tc.names || list.HasAdditional != tc.more || list.NextPage != tc.cursor {
+			t.Errorf("page %d limit %d: got (%q, %t, %q), want (%q, %t, %q)", tc.page, tc.limit, names, list.HasAdditional, list.NextPage, tc.names, tc.more, tc.cursor)
+		}
+	}
+}
+
+func TestListRepositoriesInvalidPagination(t *testing.T) {
+	client := repositoryCursorClient(t)
+	for _, tc := range []struct{ page, limit int }{{-1, 0}, {1, -1}, {math.MaxInt, 2}} {
+		if _, err := client.ListRepositories(context.Background(), testNamespace, true, true, true, tc.page, tc.limit); err == nil {
+			t.Errorf("expected error for page %d limit %d", tc.page, tc.limit)
+		}
 	}
 }
 

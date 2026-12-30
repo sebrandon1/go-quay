@@ -88,8 +88,11 @@ marketplace, err := client.GetUserMarketplace(ctx)
 ### Repository Operations
 
 ```go
-// List repositories
-repos, err := client.ListRepositories(ctx, namespace, public, starred, popularity, page, limit)
+// Fetch one Quay page. Start with an empty cursor.
+repos, err := client.ListRepositoriesPage(ctx, namespace, public, starred, popularity, "")
+
+// Alternatively, request a numbered page with a local size limit.
+slice, err := client.ListRepositories(ctx, namespace, public, starred, popularity, page, limit)
 
 // CRUD operations
 repo, err := client.CreateRepository(ctx, namespace, name, visibility, description)
@@ -105,6 +108,10 @@ allRepos, err := client.ListAllRepositories(ctx, namespace, public, starred, pop
 allTags, err := client.ListAllTags(ctx, namespace, name, onlyActive)
 page, err := client.ListTagsPage(ctx, namespace, name, limit, pageNum, onlyActive)
 ```
+
+Pass `repos.NextPage` to the next `ListRepositoriesPage` call with the same filters. An empty cursor ends the listing. The client derives `HasAdditional` from this cursor. Use `ListAllRepositories` to collect every page automatically.
+
+`ListRepositories` keeps the numeric interface. Page numbers start at 1 (0 also selects the first page). A zero limit selects a whole Quay page. A positive limit slices results locally, reading only as far as needed from the beginning. Use `HasAdditional` and increment the page number for these slices, which have no cursor.
 
 ### Tag Operations
 

@@ -411,7 +411,8 @@ type OrganizationRepositories struct {
 	Repositories []OrganizationRepository `json:"repositories,omitempty"`
 }
 
-// RepositoryList represents the response for listing repositories
+// RepositoryList represents a page of repositories. On Quay pages the client
+// derives HasAdditional from NextPage. Client-side slices only set HasAdditional.
 type RepositoryList struct {
 	Repositories  []OrganizationRepository `json:"repositories,omitempty"`
 	NextPage      string                   `json:"next_page,omitempty"`

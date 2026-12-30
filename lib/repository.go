@@ -19,6 +19,7 @@ package lib
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 )
 
@@ -187,8 +188,56 @@ func (c *Client) DeleteRepository(ctx context.Context, namespace, repository str
 	return nil
 }
 
-// ListRepositories lists all repositories visible to the user
+// ListRepositories returns a 1-based page of repositories. A zero limit selects
+// a whole Quay page. With a positive limit, pagination is applied locally and
+// HasAdditional indicates whether there are more results. Page zero means page one.
 func (c *Client) ListRepositories(ctx context.Context, namespace string, public, starred, popularity bool, page, limit int) (*RepositoryList, error) {
+	if page < 0 || limit < 0 {
+		return nil, fmt.Errorf("page and limit must be non-negative")
+	}
+	page = max(page, 1)
+	if limit > 0 && page-1 > math.MaxInt/limit {
+		return nil, fmt.Errorf("repository page offset is too large")
+	}
+
+	skip := (page - 1) * limit
+	var result RepositoryList
+	_, err := Paginate(0, func(n int, token string) (PageResult, error) {
+		batch, err := c.ListRepositoriesPage(ctx, namespace, public, starred, popularity, token)
+		if err != nil {
+			return PageResult{}, err
+		}
+		more := PageResult{HasMore: batch.HasAdditional, Next: batch.NextPage}
+		if limit == 0 {
+			if n == page {
+				result = *batch
+				return PageResult{}, nil
+			}
+			return more, nil
+		}
+
+		// A numeric page can straddle Quay pages. Never expose a cursor that
+		// would skip the unused tail of a batch.
+		drop := min(skip, len(batch.Repositories))
+		skip -= drop
+		rows := batch.Repositories[drop:]
+		take := min(limit-len(result.Repositories), len(rows))
+		result.Repositories = append(result.Repositories, rows[:take]...)
+		if len(result.Repositories) == limit {
+			result.HasAdditional = take < len(rows) || batch.HasAdditional
+			return PageResult{}, nil
+		}
+		return more, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ListRepositoriesPage fetches one Quay page. Pass an empty nextPage for the
+// first page, then use the previous response's NextPage until it is empty.
+func (c *Client) ListRepositoriesPage(ctx context.Context, namespace string, public, starred, popularity bool, nextPage string) (*RepositoryList, error) {
 	req, err := newRequest(ctx, http.MethodGet, c.buildURL("/repository"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create list repositories request: %w", err)
@@ -207,11 +256,8 @@ func (c *Client) ListRepositories(ctx context.Context, namespace string, public,
 	if popularity {
 		params["popularity"] = queryValueTrue
 	}
-	if page > 0 {
-		params["page"] = fmt.Sprintf("%d", page)
-	}
-	if limit > 0 {
-		params["limit"] = fmt.Sprintf("%d", limit)
+	if nextPage != "" {
+		params["next_page"] = nextPage
 	}
 	addQueryParams(req, params)
 
@@ -220,16 +266,16 @@ func (c *Client) ListRepositories(ctx context.Context, namespace string, public,
 		return nil, fmt.Errorf("failed to list repositories: %w", err)
 	}
 
+	repos.HasAdditional = repos.NextPage != ""
 	return &repos, nil
 }
 
 // ListAllRepositories fetches all repositories by following pagination automatically.
 func (c *Client) ListAllRepositories(ctx context.Context, namespace string, public, starred, popularity bool) ([]OrganizationRepository, error) {
 	var all []OrganizationRepository
-	const pageSize = 100
 
-	_, err := Paginate(0, func(page int, _ string) (PageResult, error) {
-		repos, err := c.ListRepositories(ctx, namespace, public, starred, popularity, page, pageSize)
+	_, err := Paginate(0, func(_ int, token string) (PageResult, error) {
+		repos, err := c.ListRepositoriesPage(ctx, namespace, public, starred, popularity, token)
 		if err != nil {
 			return PageResult{}, err
 		}

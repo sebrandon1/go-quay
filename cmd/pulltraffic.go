@@ -19,7 +19,6 @@ const (
 	pullTrafficWorkers            = 6
 	pullTrafficSampleRepoLimit    = 10
 	pullTrafficTopTags            = 5
-	pullTrafficRepositoryPageSize = 100
 	pullTrafficMaxRepoPages       = 20
 	pullTrafficKindPull           = "pull"
 	pullTrafficKindPush           = "push"
@@ -486,8 +485,8 @@ func rankPullTrafficTags(entries []lib.LogEntry) ([]pullTrafficTag, int) {
 // listPullTrafficRepositories returns every repository name in the namespace.
 func listPullTrafficRepositories(ctx context.Context, client *lib.Client, namespace string) ([]string, error) {
 	names := []string{}
-	_, err := lib.Paginate(pullTrafficMaxRepoPages, func(page int, _ string) (lib.PageResult, error) {
-		list, err := client.ListRepositories(ctx, namespace, false, false, false, page, pullTrafficRepositoryPageSize)
+	_, err := lib.Paginate(pullTrafficMaxRepoPages, func(_ int, token string) (lib.PageResult, error) {
+		list, err := client.ListRepositoriesPage(ctx, namespace, false, false, false, token)
 		if err != nil {
 			return lib.PageResult{}, fmt.Errorf("listing repositories: %w", err)
 		}
@@ -495,7 +494,7 @@ func listPullTrafficRepositories(ctx context.Context, client *lib.Client, namesp
 		for _, repository := range list.Repositories {
 			names = append(names, repository.Name)
 		}
-		return lib.PageResult{HasMore: list.HasAdditional}, nil
+		return lib.PageResult{HasMore: list.HasAdditional, Next: list.NextPage}, nil
 	})
 	if err != nil {
 		return nil, err
@@ -508,7 +507,7 @@ func listPullTrafficRepositories(ctx context.Context, client *lib.Client, namesp
 	// result, which looks exactly like an empty namespace. Public repositories
 	// are visible without a token, so if any exist the caller's token was not
 	// accepted and reporting zero pull traffic would be wrong.
-	public, err := client.ListRepositories(ctx, namespace, true, false, false, 1, pullTrafficRepositoryPageSize)
+	public, err := client.ListRepositoriesPage(ctx, namespace, true, false, false, "")
 	if err != nil {
 		return nil, fmt.Errorf("listing public repositories: %w", err)
 	}
