@@ -73,7 +73,7 @@ The command resolves each tag to a manifest digest, then fetches labels and secu
 | Command | Table columns |
 |---------|---------------|
 | `get repository list` / `list repository` | Repository, pulls, recent pushes, tags, latest tag, last push, multi-arch |
-| `get tag list` | Tag, digest, size, last modified, expiration |
+| `get tag list` / `list tag` | Tag, digest, size, last modified, expiration |
 | `get robot list` / `list robots` | Name, description, created, last accessed (tokens omitted) |
 | `get organization members` / `list org-members` | Name, kind, team count, repository count |
 | `get team list` / `list teams` | Name, role, member count, repository count |
