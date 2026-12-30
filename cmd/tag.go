@@ -5,12 +5,14 @@ import (
 	"os"
 	"time"
 
+	"github.com/sebrandon1/go-quay/lib"
 	"github.com/spf13/cobra"
 )
 
 var (
 	tagName            string
 	tagExpiration      string
+	tagAll             bool
 	tagPage            int
 	tagLimit           int
 	manifestDigest     string
@@ -37,7 +39,7 @@ Available commands:
 var tagListCmd = &cobra.Command{
 	Use:   subcmdList,
 	Short: "List repository tags",
-	Long: `List tags in a repository. Use --page and --limit to select a page; leave them unset to use Quay's default.
+	Long: `List tags in a repository. Use --page and --limit to select a page; leave them unset to use Quay's default. Use --all to fetch every page.
 
 Table columns: TAG, DIGEST, SIZE, LAST MODIFIED, EXPIRATION.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -46,7 +48,14 @@ Table columns: TAG, DIGEST, SIZE, LAST MODIFIED, EXPIRATION.`,
 			return fmt.Errorf("creating client: %w", err)
 		}
 
-		tags, err := client.ListTagsPage(cmd.Context(), namespace, repository, tagLimit, tagPage, false)
+		var tags *lib.RepositoryTags
+		if tagAll {
+			var all []lib.Tag
+			all, err = client.ListAllTags(cmd.Context(), namespace, repository, false)
+			tags = &lib.RepositoryTags{Tags: all}
+		} else {
+			tags, err = client.ListTagsPage(cmd.Context(), namespace, repository, tagLimit, tagPage, false)
+		}
 		if err != nil {
 			return fmt.Errorf("listing tags: %w", err)
 		}
@@ -256,8 +265,11 @@ func init() {
 	tagUpdateCmd.Flags().StringVarP(&tagExpiration, "expiration", "e", "", "Tag expiration date (ISO format)")
 
 	// Tag list pagination flags (0 leaves the API default in effect).
+	tagListCmd.Flags().BoolVar(&tagAll, "all", false, "Fetch every page (cannot be combined with --page or --limit)")
 	tagListCmd.Flags().IntVar(&tagPage, "page", 0, "Page number (default: Quay API default)")
 	tagListCmd.Flags().IntVar(&tagLimit, "limit", 0, "Maximum results per page (default: Quay API default)")
+	tagListCmd.MarkFlagsMutuallyExclusive("all", "page")
+	tagListCmd.MarkFlagsMutuallyExclusive("all", "limit")
 
 	// Delete command specific flags
 	tagDeleteCmd.Flags().BoolVar(&confirmTagDeletion, "confirm", false, "Confirm tag deletion")

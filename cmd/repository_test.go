@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	repositoryPath        = "/repository"
 	testRepoCursorParam   = "next-page"
 	testRepoCursorFlag    = "--" + testRepoCursorParam
 	testRepoPageFlag      = "--page"
@@ -227,7 +228,7 @@ func newRepositoryListTableTestServer(t *testing.T, repositoryJSON string, maxAc
 	t.Helper()
 	var activeRequests atomic.Int32
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/repository" {
+		if r.URL.Path == repositoryPath {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(repositoryJSON))
 			return
@@ -344,7 +345,6 @@ func TestRepoInfoMissingRepositoryFlag(t *testing.T) {
 
 func TestRepositoryVisibility(t *testing.T) {
 	const (
-		repositoryPath   = "/repository"
 		visibility       = "visibility"
 		publicVisibility = "public"
 	)

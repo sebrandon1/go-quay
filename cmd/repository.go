@@ -26,6 +26,7 @@ var (
 	repoStarred     bool
 	repoPopularity  bool
 	repoTable       bool
+	repoAll         bool
 	repoNextPage    string
 	repoPage        int
 	repoLimit       int
@@ -154,7 +155,11 @@ Use --table with --popularity for an enriched dashboard sorted by pull count:
 		}
 
 		var repos *lib.RepositoryList
-		if cmd.Flags().Changed("page") || cmd.Flags().Changed("limit") {
+		if repoAll {
+			var all []lib.OrganizationRepository
+			all, err = client.ListAllRepositories(cmd.Context(), namespace, repoPublic, repoStarred, repoPopularity)
+			repos = &lib.RepositoryList{Repositories: all}
+		} else if cmd.Flags().Changed("page") || cmd.Flags().Changed("limit") {
 			if repoPage < 1 || repoLimit < 1 {
 				return fmt.Errorf("--page and --limit must be positive")
 			}
@@ -303,11 +308,15 @@ func init() {
 	repoListCmd.Flags().BoolVar(&repoStarred, "starred", false, "Only starred repositories")
 	repoListCmd.Flags().BoolVar(&repoPopularity, "popularity", false, "Include pull popularity scores")
 	repoListCmd.Flags().BoolVar(&repoTable, "table", false, "Display results as a formatted table with tag details")
+	repoListCmd.Flags().BoolVar(&repoAll, "all", false, "Fetch every page (cannot be combined with --next-page, --page, or --limit)")
 	repoListCmd.Flags().StringVar(&repoNextPage, "next-page", "", "Cursor from the previous repository response")
 	repoListCmd.Flags().IntVar(&repoPage, "page", 1, "Client-side page number")
 	repoListCmd.Flags().IntVar(&repoLimit, "limit", 10, "Results per client-side page")
 	repoListCmd.MarkFlagsMutuallyExclusive("next-page", "page")
 	repoListCmd.MarkFlagsMutuallyExclusive("next-page", "limit")
+	for _, name := range []string{"next-page", "page", "limit"} {
+		repoListCmd.MarkFlagsMutuallyExclusive("all", name)
+	}
 
 	// Change-visibility command specific flags
 	repoChangeVisibilityCmd.Flags().StringVarP(&repoChangeVisibility, "visibility", "v", "", "New visibility (private/public)")

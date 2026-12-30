@@ -54,7 +54,7 @@ Retries apply to HTTP 429 responses for every method. HTTP 5xx responses and ret
 
 Precedence: flags > environment variables > config file > built-in defaults.
 
-Repository and log lists use Quay's `--next-page` cursor. [Repository lists](#list-repositories) also support client-side `--page` and `--limit`. Tag lists accept `--page` and `--limit`, repository search accepts `--page`, and build and trigger-build lists accept `--limit`. Unset pagination flags preserve the endpoint's default behavior.
+Repository and log lists use Quay's `--next-page` cursor. [Repository lists](#list-repositories) also support client-side `--page` and `--limit`. Tag lists accept `--page` and `--limit`, repository search accepts `--page`, and build and trigger-build lists accept `--limit`. Repository and tag lists also accept `--all`, which fetches every page into one result and cannot be combined with the other pagination flags. Unset pagination flags preserve the endpoint's default behavior.
 
 `--dry-run` blocks all Quay API requests and reports the method and URL; request bodies are omitted. Commands return a dry-run error because no API response is available. Read-only commands show their GET request without returning data. Local config commands are not affected.
 
@@ -602,6 +602,9 @@ go-quay list repository \
 # Continue from the previous JSON response
 go-quay list repository -n myorg --next-page "$NEXT_PAGE" --token YOUR_TOKEN
 
+# Fetch every page at once
+go-quay list repository -n myorg --all --token YOUR_TOKEN
+
 # With filters
 go-quay list repository \
   --namespace myorg \
@@ -617,6 +620,8 @@ go-quay list repository \
 Setting `--page` or `--limit` selects a client-side slice. Both must be positive. The default page is 1 when only `--limit` is set, and the default limit is 10 when only `--page` is set. For example, `--page 2 --limit 5` returns repositories 6 through 10 in API order. The client walks from the start on each call, so use cursors for sequential reads.
 
 A slice can end inside a Quay page. Its JSON reports `has_additional: true` when more results are available and omits `next_page`. Increase `--page` to continue. Neither numeric flag can be combined with `--next-page`.
+
+`--all` returns every repository in one document with no `next_page` or `has_additional`. It sends one request per Quay page. With `--table`, it also fetches tags for every repository, so large namespaces take longer.
 
 `--popularity` is a boolean: it includes pull-count scores. Combine with `--table` to sort by that score. There is no `--popularity stars` mode; use `--starred` to filter starred repositories.
 
@@ -743,6 +748,9 @@ Tag management with detailed metadata, history, and operations.
 ### List repository tags
 ```bash
 go-quay get tag list --namespace myorg --repository myapp --page 1 --limit 50 --output table --token YOUR_TOKEN
+
+# Fetch every page at once
+go-quay list tag --namespace myorg --repository myapp --all --token YOUR_TOKEN
 ```
 
 Omit `--page` and `--limit` to use Quay's default page and result count.
